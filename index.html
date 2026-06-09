@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>ระบบสนับสนุนการตัดสินใจประเมินความเสี่ยงโลหะหนักลุ่มน้ำกก</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Fraunces:wght@400;600;700;900&display=swap" rel="stylesheet">
+
+<style>
+:root{
+  --bg:#f6f4ef;
+  --bg-card:#ffffff;
+  --bg-soft:#faf8f3;
+  --bg-tint:#eef2f5;
+  --line:#e4e0d6;
+  --line-soft:#ede9df;
+  --ink:#1a2530;
+  --ink-2:#3d4f5e;
+  --ink-dim:#6b7d8c;
+  --ink-mute:#a0aeba;
+  --accent:#0d7e6e;
+  --accent-soft:#e6f2f0;
+  --water:#2d6a8e;
+  --safe:#2d8f5f;
+  --warn:#d97706;
+  --crit:#dc2626;
+  --severe:#9333ea;
+  --metal-as:#dc2626;
+  --metal-pb:#d97706;
+  --metal-cd:#9333ea;
+  --metal-hg:#ea580c;
+  --metal-mn:#0d7e6e;
+  --metal-cr:#7c3aed;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{
+  font-family:'IBM Plex Sans Thai',sans-serif;
+  background:var(--bg);
+  color:var(--ink);
+  font-size:13px;
+  line-height:1.45;
+  background-image:
+    radial-gradient(ellipse 800px 400px at 20% 0%, rgba(13,126,110,0.05), transparent 70%),
+    radial-gradient(ellipse 600px 400px at 100% 100%, rgba(45,106,142,0.05), transparent 70%);
+}
+
+.topbar{
+  height:72px;
+  background:var(--bg-card);
+  border-bottom:1px solid var(--line);
+  display:flex;align-items:center;
+  padding:0 24px;gap:24px;
+  position:relative;z-index:1000;
+  box-shadow:0 1px 0 rgba(0,0,0,0.02);
+}
+.topbar::after{
+  content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;
+  background:linear-gradient(90deg,
+    var(--safe) 0%, var(--safe) 25%,
+    var(--warn) 25%, var(--warn) 50%,
+    var(--crit) 50%, var(--crit) 75%,
+    var(--severe) 75%, var(--severe) 100%);
+  opacity:0.55;
+}
+.brand{display:flex;align-items:center;gap:14px;min-width:520px}
+.brand-mark{
+  width:48px;height:48px;
+  background:linear-gradient(135deg, var(--accent) 0%, var(--water) 100%);
+  border-radius:10px;
+  display:grid;place-items:center;
+  font-family:'Fraunces',serif;
+  font-weight:900;font-size:20px;
+  color:#fff;position:relative;
+  box-shadow:0 4px 14px rgba(13,126,110,0.25), inset 0 1px 0 rgba(255,255,255,0.2);
+}
+.brand-mark::before{
+  content:'';position:absolute;inset:4px;
+  border:1px solid rgba(255,255,255,0.25);border-radius:7px;
+}
+.brand-text .ttl{
+  font-family:'Fraunces',serif;
+  font-weight:700;font-size:18px;
+  letter-spacing:0.2px;color:var(--ink);line-height:1.15;
+}
+.brand-text .sub{
+  font-size:11.5px;color:var(--ink-dim);
+  letter-spacing:0.2px;margin-top:3px;
+  display:flex;align-items:center;gap:8px;
+}
+.brand-text .sub .pill{
+  display:inline-block;padding:1px 7px;
+  background:var(--accent-soft);
+  border:1px solid rgba(13,126,110,0.2);
+  color:var(--accent);border-radius:3px;
+  font-family:'JetBrains Mono',monospace;
+  font-size:9px;letter-spacing:0.5px;font-weight:600;
+}
+.topnav{display:flex;gap:2px;flex:1}
+.topnav a{
+  padding:9px 14px;font-size:12.5px;
+  color:var(--ink-2);text-decoration:none;
+  border-radius:6px;transition:all 0.15s;
+  font-weight:500;position:relative;
+}
+.topnav a:hover{color:var(--accent);background:var(--accent-soft)}
+.topnav a.active{color:var(--accent);background:var(--accent-soft);font-weight:600}
+.topnav a.active::after{
+  content:'';position:absolute;left:14px;right:14px;bottom:-3px;
+  height:2px;background:var(--accent);border-radius:2px;
+}
+.topright{display:flex;align-items:center;gap:12px}
+.status-chip{
+  display:flex;align-items:center;gap:7px;
+  padding:6px 12px;background:var(--bg-soft);
+  border:1px solid var(--line);border-radius:20px;
+  font-size:11.5px;color:var(--ink-2);
+}
+.status-dot{
+  width:7px;height:7px;border-radius:50%;
+  background:var(--safe);
+  box-shadow:0 0 0 3px rgba(45,143,95,0.15);
+  animation:pulse 2s infinite;
+}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+.user-chip{
+  display:flex;align-items:center;gap:8px;
+  padding:4px 12px 4px 4px;background:var(--bg-soft);
+  border:1px solid var(--line);border-radius:20px;cursor:pointer;
+}
+.user-chip .av{
+  width:28px;height:28px;border-radius:50%;
+  background:linear-gradient(135deg,var(--accent),var(--water));
+  display:grid;place-items:center;
+  font-size:11px;color:#fff;font-weight:700;
+}
+.user-chip .nm{font-size:11.5px;color:var(--ink-2);font-weight:500}
+
+.app{
+  display:grid;
+  grid-template-columns: 250px 1fr 380px;
+  height:calc(100vh - 72px - 30px);gap:0;
+}
+
+.sidebar{
+  background:var(--bg-card);
+  border-right:1px solid var(--line);
+  overflow-y:auto;padding:18px 0;
+}
+.side-section{padding:0 16px;margin-bottom:22px}
+.side-label-th{
+  font-size:11.5px;color:var(--ink);font-weight:600;
+  margin-bottom:10px;padding:0 8px;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.side-label-th .count{
+  font-family:'JetBrains Mono',monospace;
+  font-size:10px;color:var(--ink-mute);font-weight:400;
+}
+
+.metal-list{display:flex;flex-direction:column;gap:3px}
+.metal-item{
+  display:flex;align-items:center;gap:10px;
+  padding:8px 10px;border-radius:7px;cursor:pointer;
+  font-size:12px;transition:all 0.12s;position:relative;
+  border:1px solid transparent;
+}
+.metal-item:hover{background:var(--bg-soft)}
+.metal-item.active{background:var(--accent-soft);border-color:rgba(13,126,110,0.2)}
+.metal-item.active::before{
+  content:'';position:absolute;left:-1px;top:8px;bottom:8px;
+  width:3px;background:var(--accent);border-radius:0 2px 2px 0;
+}
+.metal-sym{
+  width:30px;height:30px;border-radius:6px;
+  background:var(--bg-card);display:grid;place-items:center;
+  font-family:'Fraunces',serif;font-weight:700;font-size:13px;
+  color:var(--metal-color, var(--ink));
+  border:1.5px solid currentColor;position:relative;flex-shrink:0;
+}
+.metal-sym .num{
+  position:absolute;top:1px;left:3px;
+  font-size:6.5px;font-family:'JetBrains Mono',monospace;
+  opacity:0.7;font-weight:500;
+}
+.metal-name{flex:1}
+.metal-name .th{font-size:12px;color:var(--ink);font-weight:500}
+.metal-status{
+  font-size:9.5px;padding:2px 7px;border-radius:10px;
+  font-family:'JetBrains Mono',monospace;font-weight:600;
+}
+.ms-crit{background:rgba(220,38,38,0.1);color:var(--crit)}
+.ms-warn{background:rgba(217,119,6,0.1);color:var(--warn)}
+.ms-safe{background:rgba(45,143,95,0.1);color:var(--safe)}
+
+.layer-list{display:flex;flex-direction:column;gap:3px;padding:0 4px}
+.layer-row{
+  display:flex;align-items:center;gap:10px;
+  padding:7px 8px;font-size:11.5px;
+  cursor:pointer;border-radius:5px;transition:background 0.1s;
+}
+.layer-row:hover{background:var(--bg-soft)}
+.layer-check{
+  width:16px;height:16px;border:1.5px solid var(--ink-mute);
+  border-radius:4px;display:grid;place-items:center;
+  flex-shrink:0;background:var(--bg-card);
+}
+.layer-check.on{background:var(--accent);border-color:var(--accent)}
+.layer-check.on::after{
+  content:'';width:8px;height:4px;
+  border-left:2px solid #fff;border-bottom:2px solid #fff;
+  transform:rotate(-45deg) translate(0px,-1px);
+}
+.layer-row .nm{flex:1;color:var(--ink-dim)}
+.layer-row.on .nm{color:var(--ink);font-weight:500}
+.layer-row .ct{
+  font-family:'JetBrains Mono',monospace;
+  font-size:10px;color:var(--ink-mute);
+  background:var(--bg-soft);padding:1px 6px;border-radius:8px;
+}
+
+.basemap-grid{
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:8px;padding:0 4px;
+}
+.basemap-tile{
+  aspect-ratio:16/10;border-radius:6px;
+  border:2px solid var(--line);cursor:pointer;
+  position:relative;overflow:hidden;
+  font-size:10px;font-weight:600;
+  display:grid;place-items:end;padding:5px 7px;
+  color:#fff;text-shadow:0 1px 3px rgba(0,0,0,0.6);
+  background-size:cover;transition:all 0.15s;
+}
+.basemap-tile.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.bm-1{background:linear-gradient(135deg,#5a8db5,#7fb3d5)}
+.bm-2{background:linear-gradient(135deg,#3d7a4a,#5fa872)}
+.bm-3{background:linear-gradient(135deg,#2a3550,#4a5878)}
+.bm-4{background:linear-gradient(135deg,#8b6f3a,#b8956a)}
+
+.center{
+  position:relative;background:var(--bg-tint);overflow:hidden;
+}
+#map{position:absolute;inset:0;z-index:1}
+.leaflet-container{background:#dde5e8 !important;font-family:inherit !important}
+.leaflet-control-attribution{
+  background:rgba(255,255,255,0.85) !important;
+  color:var(--ink-dim) !important;font-size:9.5px !important;padding:2px 6px !important;
+}
+.leaflet-control-attribution a{color:var(--accent) !important}
+.leaflet-control-zoom{display:none !important}
+
+.map-overlay{
+  position:absolute;z-index:500;
+  background:rgba(255,255,255,0.96);backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-radius:10px;
+  color:var(--ink);box-shadow:0 4px 20px rgba(0,0,0,0.06);
+}
+.crumb{
+  top:16px;left:16px;padding:9px 14px;
+  display:flex;align-items:center;gap:8px;font-size:12px;
+}
+.crumb .home{color:var(--accent);font-weight:600}
+.crumb .sep{color:var(--ink-mute)}
+.crumb .cur{color:var(--ink);font-weight:600}
+.crumb .coord{
+  margin-left:14px;padding-left:14px;border-left:1px solid var(--line);
+  color:var(--ink-mute);font-family:'JetBrains Mono',monospace;font-size:10.5px;
+}
+.controls-top{top:16px;right:16px;display:flex;gap:8px;align-items:center}
+.ctrl-pill{
+  background:rgba(255,255,255,0.96);backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-radius:8px;
+  padding:8px 13px;display:flex;align-items:center;gap:8px;
+  font-size:11.5px;cursor:pointer;color:var(--ink);
+  box-shadow:0 4px 20px rgba(0,0,0,0.05);font-weight:500;
+}
+.ctrl-pill:hover{border-color:var(--accent)}
+.ctrl-pill svg{width:14px;height:14px;color:var(--ink-dim)}
+.ctrl-pill .lab{color:var(--ink-dim);font-weight:400}
+.ctrl-pill select{
+  background:transparent;border:none;color:var(--ink);
+  font-family:inherit;font-size:11.5px;outline:none;cursor:pointer;font-weight:600;
+}
+.zoom-stack{
+  position:absolute;right:16px;top:70px;z-index:500;
+  display:flex;flex-direction:column;
+  background:rgba(255,255,255,0.96);backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-radius:8px;overflow:hidden;
+  box-shadow:0 4px 20px rgba(0,0,0,0.06);
+}
+.zoom-stack button{
+  width:38px;height:38px;background:transparent;border:none;
+  color:var(--ink);font-size:16px;cursor:pointer;
+  border-bottom:1px solid var(--line);font-weight:500;
+}
+.zoom-stack button:last-child{border-bottom:none}
+.zoom-stack button:hover{background:var(--accent-soft);color:var(--accent)}
+
+.legend{
+  position:absolute;left:16px;bottom:16px;z-index:500;
+  background:rgba(255,255,255,0.97);backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-radius:10px;
+  padding:14px 16px;width:300px;
+  box-shadow:0 4px 24px rgba(0,0,0,0.08);
+}
+.legend-title{
+  font-family:'Fraunces',serif;font-weight:600;font-size:14px;
+  color:var(--ink);margin-bottom:2px;
+  display:flex;justify-content:space-between;align-items:baseline;
+}
+.legend-title .sub{
+  font-family:'JetBrains Mono',monospace;
+  font-size:10px;color:var(--ink-mute);font-weight:400;
+}
+.legend-bar{
+  height:12px;border-radius:3px;margin:10px 0 5px;
+  background:linear-gradient(90deg,
+    var(--safe) 0%, var(--safe) 25%,
+    var(--warn) 25%, var(--warn) 50%,
+    var(--crit) 50%, var(--crit) 75%,
+    var(--severe) 75%, var(--severe) 100%);
+  border:1px solid rgba(0,0,0,0.05);
+}
+.legend-scale{
+  display:flex;justify-content:space-between;
+  font-family:'JetBrains Mono',monospace;
+  font-size:9.5px;color:var(--ink-mute);
+}
+.legend-classes{
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:6px 12px;margin-top:11px;padding-top:11px;
+  border-top:1px solid var(--line);
+  font-size:10.5px;color:var(--ink-2);
+}
+.lc{display:flex;align-items:center;gap:7px}
+.lc .sw{width:11px;height:11px;border-radius:3px}
+.lc .nm{font-weight:500}
+
+.scalebar{
+  position:absolute;left:16px;bottom:218px;z-index:500;
+  background:rgba(255,255,255,0.92);padding:5px 10px;border-radius:5px;
+  font-family:'JetBrains Mono',monospace;font-size:9.5px;
+  color:var(--ink-2);border:1px solid var(--line);
+}
+.scalebar .bar{
+  display:flex;height:5px;margin-top:3px;border:1px solid var(--ink-2);
+}
+.scalebar .bar div{flex:1;height:100%}
+.scalebar .bar div:nth-child(odd){background:var(--ink-2)}
+
+.compass{
+  position:absolute;right:16px;bottom:16px;z-index:500;
+  width:52px;height:52px;background:rgba(255,255,255,0.96);
+  border:1px solid var(--line);border-radius:50%;
+  display:grid;place-items:center;
+  box-shadow:0 4px 14px rgba(0,0,0,0.08);
+}
+.compass svg{width:36px;height:36px}
+
+.station-marker{
+  width:26px;height:26px;border-radius:50%;
+  display:grid;place-items:center;border:2.5px solid #fff;
+  box-shadow:0 0 0 1.5px rgba(0,0,0,0.15), 0 2px 8px rgba(0,0,0,0.2);
+  font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;
+  color:#fff;cursor:pointer;transition:transform 0.15s;position:relative;
+}
+.station-marker:hover{transform:scale(1.2);z-index:1000}
+.sm-safe{background:var(--safe)}
+.sm-warn{background:var(--warn)}
+.sm-crit{background:var(--crit)}
+.sm-severe{background:var(--severe)}
+.station-marker.pulse::before{
+  content:'';position:absolute;inset:-6px;border-radius:50%;
+  border:2.5px solid currentColor;animation:ping 2s infinite;
+}
+@keyframes ping{0%{transform:scale(1);opacity:0.8}100%{transform:scale(2.4);opacity:0}}
+
+.leaflet-popup-content-wrapper{
+  background:#fff !important;color:var(--ink) !important;
+  border:1px solid var(--line) !important;border-radius:10px !important;
+  box-shadow:0 12px 40px rgba(0,0,0,0.12) !important;padding:0 !important;
+}
+.leaflet-popup-tip{background:#fff !important;border:1px solid var(--line) !important}
+.leaflet-popup-content{margin:0 !important;font-family:inherit !important;width:300px !important}
+.popup-card{padding:0;border-radius:10px;overflow:hidden}
+.popup-head{
+  padding:12px 16px 10px;
+  background:linear-gradient(180deg, var(--accent-soft), #fff);
+  border-bottom:1px solid var(--line);
+}
+.popup-id{
+  font-family:'JetBrains Mono',monospace;
+  font-size:10px;color:var(--accent);letter-spacing:1.2px;font-weight:600;
+}
+.popup-title{
+  font-family:'Fraunces',serif;font-weight:700;font-size:15px;
+  color:var(--ink);margin-top:3px;
+}
+.popup-meta{
+  font-size:10.5px;color:var(--ink-mute);margin-top:3px;
+  font-family:'JetBrains Mono',monospace;
+}
+.popup-body{padding:10px 16px}
+.popup-row{
+  display:grid;grid-template-columns:1fr 75px 60px;
+  gap:8px;align-items:center;padding:6px 0;
+  border-bottom:1px dashed var(--line-soft);font-size:11.5px;
+}
+.popup-row:last-child{border-bottom:none}
+.popup-row .lab{color:var(--ink-2);display:flex;align-items:center;gap:7px;font-weight:500}
+.popup-row .lab .dt{width:9px;height:9px;border-radius:50%}
+.popup-row .val{
+  font-family:'JetBrains Mono',monospace;font-size:11px;
+  text-align:right;color:var(--ink);font-weight:600;
+}
+.popup-row .val .u{color:var(--ink-mute);font-weight:400;font-size:9px;margin-left:1px}
+.popup-row .st{
+  font-family:'IBM Plex Sans Thai';font-size:9.5px;
+  text-align:center;padding:2px 5px;border-radius:4px;font-weight:600;
+}
+.popup-foot{
+  padding:10px 16px;background:var(--bg-soft);
+  border-top:1px solid var(--line);display:flex;gap:6px;
+}
+.popup-foot button{
+  flex:1;padding:7px;background:#fff;border:1px solid var(--line);
+  color:var(--ink-2);font-size:10.5px;border-radius:5px;
+  cursor:pointer;font-family:inherit;font-weight:500;
+}
+.popup-foot button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+
+.rightpanel{
+  background:var(--bg-card);border-left:1px solid var(--line);
+  overflow-y:auto;display:flex;flex-direction:column;
+}
+.rp-tabs{
+  display:flex;border-bottom:1px solid var(--line);background:var(--bg-soft);
+}
+.rp-tab{
+  flex:1;padding:13px 8px;font-size:12px;text-align:center;
+  color:var(--ink-dim);cursor:pointer;
+  border-bottom:2px solid transparent;font-weight:500;
+}
+.rp-tab.active{
+  color:var(--accent);border-bottom-color:var(--accent);
+  background:#fff;font-weight:600;
+}
+.rp-tab:hover:not(.active){color:var(--ink-2)}
+
+.rp-section{padding:16px 18px;border-bottom:1px solid var(--line)}
+.rp-h-th{
+  font-size:13px;font-weight:600;color:var(--ink);
+  margin-bottom:11px;display:flex;justify-content:space-between;align-items:center;
+}
+.rp-h-th .more{font-size:11px;color:var(--accent);cursor:pointer;font-weight:500}
+
+.hmsi-block{
+  background:linear-gradient(135deg, #fff 0%, var(--bg-soft) 100%);
+  border:1px solid var(--line);border-radius:12px;
+  padding:16px;position:relative;overflow:hidden;
+}
+.hmsi-block::before{
+  content:'';position:absolute;top:-30px;right:-30px;
+  width:120px;height:120px;
+  background:radial-gradient(circle, rgba(217,119,6,0.12), transparent 70%);
+  border-radius:50%;
+}
+.hmsi-row{display:flex;align-items:flex-end;gap:14px;position:relative}
+.hmsi-val{
+  font-family:'Fraunces',serif;font-weight:900;font-size:50px;
+  line-height:0.95;color:var(--warn);letter-spacing:-2px;
+}
+.hmsi-info{flex:1;padding-bottom:6px}
+.hmsi-lab{font-size:11.5px;color:var(--ink-dim);margin-bottom:3px}
+.hmsi-cls{
+  font-size:11.5px;color:var(--warn);font-weight:700;
+}
+.hmsi-trend{
+  font-size:10.5px;color:var(--ink-dim);margin-top:5px;
+  font-family:'JetBrains Mono',monospace;
+}
+.hmsi-trend .up{color:var(--crit);font-weight:600}
+.hmsi-trend .dn{color:var(--safe);font-weight:600}
+.hmsi-bar{
+  margin-top:14px;height:8px;background:var(--bg-tint);
+  border-radius:4px;position:relative;overflow:hidden;
+  border:1px solid var(--line);
+}
+.hmsi-bar::before{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(90deg, var(--safe), var(--warn) 40%, var(--crit) 70%, var(--severe));
+  opacity:0.55;
+}
+.hmsi-bar .indicator{
+  position:absolute;top:-3px;width:3px;height:14px;
+  background:var(--ink);border-radius:2px;
+  box-shadow:0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,0.3);
+}
+.hmsi-scale{
+  display:flex;justify-content:space-between;margin-top:6px;
+  font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--ink-mute);
+}
+
+.metal-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mt{
+  background:#fff;border:1px solid var(--line);border-radius:8px;
+  padding:10px 11px;position:relative;transition:all 0.15s;
+}
+.mt:hover{border-color:currentColor;box-shadow:0 2px 10px rgba(0,0,0,0.04)}
+.mt-head{
+  display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;
+}
+.mt-sym{
+  font-family:'Fraunces',serif;font-weight:700;font-size:14px;
+  display:flex;align-items:baseline;gap:5px;
+}
+.mt-sym .full{font-family:'IBM Plex Sans Thai';font-size:10px;color:var(--ink-dim);font-weight:500}
+.mt-flag{width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,0.06)}
+.mt-val{
+  font-family:'JetBrains Mono',monospace;font-size:15px;
+  font-weight:700;color:var(--ink);
+}
+.mt-val .u{font-size:10px;color:var(--ink-mute);font-weight:400;margin-left:2px}
+.mt-spk{height:20px;margin-top:5px;display:flex;align-items:flex-end;gap:2px}
+.mt-spk div{flex:1;background:currentColor;opacity:0.55;border-radius:1.5px}
+.mt-cmp{
+  font-family:'JetBrains Mono',monospace;font-size:9px;
+  color:var(--ink-mute);margin-top:4px;
+  display:flex;justify-content:space-between;font-weight:500;
+}
+
+.alert-list{display:flex;flex-direction:column;gap:7px}
+.alert{
+  background:#fff;border:1px solid var(--line);
+  border-left:3px solid var(--warn);border-radius:0 7px 7px 0;
+  padding:9px 11px;font-size:11.5px;
+  display:flex;gap:10px;cursor:pointer;transition:all 0.12s;
+}
+.alert.crit{border-left-color:var(--crit)}
+.alert.severe{border-left-color:var(--severe)}
+.alert.safe{border-left-color:var(--safe)}
+.alert:hover{background:var(--bg-soft);transform:translateX(2px)}
+.alert-icon{
+  width:28px;height:28px;border-radius:6px;
+  display:grid;place-items:center;font-size:13px;flex-shrink:0;font-weight:700;
+}
+.alert.crit .alert-icon{background:rgba(220,38,38,0.1);color:var(--crit)}
+.alert.warn .alert-icon{background:rgba(217,119,6,0.1);color:var(--warn)}
+.alert.severe .alert-icon{background:rgba(147,51,234,0.1);color:var(--severe)}
+.alert.safe .alert-icon{background:rgba(45,143,95,0.1);color:var(--safe)}
+.alert-body{flex:1;min-width:0}
+.alert-title{
+  font-weight:600;font-size:12px;color:var(--ink);
+  display:flex;justify-content:space-between;
+}
+.alert-title .t{
+  font-family:'JetBrains Mono',monospace;font-size:9.5px;
+  color:var(--ink-mute);font-weight:400;
+}
+.alert-msg{
+  color:var(--ink-2);font-size:10.5px;margin-top:3px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.alert-meta{
+  display:flex;gap:8px;margin-top:4px;
+  font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--ink-mute);
+}
+
+.decision-card{
+  background:#fff;border:1px solid var(--line);
+  border-left:3px solid var(--accent);border-radius:0 8px 8px 0;
+  padding:12px 14px;margin-bottom:9px;position:relative;
+}
+.decision-card.warn{border-left-color:var(--warn)}
+.decision-card.crit{border-left-color:var(--crit)}
+.dec-tag{
+  display:inline-block;font-family:'IBM Plex Sans Thai';
+  font-size:10px;padding:2px 8px;background:var(--accent-soft);
+  color:var(--accent);border-radius:4px;letter-spacing:0.3px;
+  margin-bottom:7px;font-weight:700;
+}
+.dec-tag.warn{background:rgba(217,119,6,0.1);color:var(--warn)}
+.dec-tag.crit{background:rgba(220,38,38,0.1);color:var(--crit)}
+.dec-text{font-size:11.5px;color:var(--ink);line-height:1.55}
+.dec-text b{color:var(--ink);font-weight:600}
+.dec-actions{display:flex;gap:6px;margin-top:10px}
+.dec-actions button{
+  font-size:10.5px;padding:5px 10px;background:#fff;
+  border:1px solid var(--line);color:var(--ink-2);border-radius:5px;
+  cursor:pointer;font-family:inherit;font-weight:500;
+}
+.dec-actions button:hover{border-color:var(--accent);color:var(--accent)}
+.dec-actions button.primary{
+  background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600;
+}
+.dec-actions button.primary:hover{background:#0a6b5e;color:#fff}
+
+.trend-chart{
+  height:140px;margin-top:8px;position:relative;
+  background:var(--bg-soft);border:1px solid var(--line);
+  border-radius:8px;padding:10px;
+}
+.trend-chart svg{width:100%;height:100%}
+
+.footer{
+  height:30px;background:var(--bg-card);
+  border-top:1px solid var(--line);display:flex;align-items:center;
+  padding:0 18px;gap:18px;
+  font-family:'JetBrains Mono',monospace;
+  font-size:10px;color:var(--ink-dim);
+}
+.footer .item{display:flex;align-items:center;gap:6px;font-weight:500}
+.footer .item .dot{width:6px;height:6px;border-radius:50%;background:var(--safe)}
+.footer .grow{flex:1}
+
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:var(--ink-mute)}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-mark">กก</div>
+    <div class="brand-text">
+      <div class="ttl">ระบบสนับสนุนการตัดสินใจประเมินความเสี่ยงโลหะหนัก</div>
+      <div class="sub">
+        <span class="pill">รุ่น 2.4.1</span>
+        <span>ลุ่มน้ำกก · จังหวัดเชียงราย-เชียงใหม่</span>
+      </div>
+    </div>
+  </div>
+  <nav class="topnav">
+    <a href="#" class="active">แผนที่ความเสี่ยง</a>
+    <a href="#">สถานีตรวจวัด</a>
+    <a href="#">โลหะหนัก</a>
+    <a href="#">การพยากรณ์</a>
+    <a href="#">วิเคราะห์สถานการณ์</a>
+    <a href="#">รายงาน</a>
+  </nav>
+  <div class="topright">
+    <div class="status-chip">
+      <div class="status-dot"></div>
+      <span>เชื่อมต่อสด · 40/40 สถานี</span>
+    </div>
+    <div class="status-chip">
+      <span>📅 7 พ.ค. 2569 · 14:32 น.</span>
+    </div>
+    <div class="user-chip">
+      <div class="av">น</div>
+      <div class="nm">ดร.นภัส · ผู้ดูแลระบบ</div>
+    </div>
+  </div>
+</div>
+
+<div class="app">
+
+  <aside class="sidebar">
+    <div class="side-section">
+      <div class="side-label-th">
+        โลหะหนักที่ตรวจวัด
+        <span class="count">8 ชนิด</span>
+      </div>
+      <div class="metal-list">
+        <div class="metal-item active">
+          <div class="metal-sym" style="--metal-color:var(--metal-as)"><span class="num">33</span>As</div>
+          <div class="metal-name"><span class="th">สารหนู</span></div>
+          <span class="metal-status ms-crit">วิกฤต</span>
+        </div>
+        <div class="metal-item">
+          <div class="metal-sym" style="--metal-color:var(--metal-pb)"><span class="num">82</span>Pb</div>
+          <div class="metal-name"><span class="th">ตะกั่ว</span></div>
+          <span class="metal-status ms-warn">เฝ้าระวัง</span>
+        </div>
+        <div class="metal-item">
+          <div class="metal-sym" style="--metal-color:var(--metal-cd)"><span class="num">48</span>Cd</div>
+          <div class="metal-name"><span class="th">แคดเมียม</span></div>
+          <span class="metal-status ms-warn">เฝ้าระวัง</span>
+        </div>
+        <div class="metal-item">
+          <div class="metal-sym" style="--metal-color:var(--metal-hg)"><span class="num">80</span>Hg</div>
+          <div class="metal-name"><span class="th">ปรอท</span></div>
+          <span class="metal-status ms-crit">วิกฤต</span>
+        </div>
+        <div class="metal-item">
+          <div class="metal-sym" style="--metal-color:var(--metal-mn)"><span class="num">25</span>Mn</div>
+          <div class="metal-name"><span class="th">แมงกานีส</span></div>
+          <span class="metal-status ms-safe">ปกติ</span>
+        </div>
+        <div class="metal-item">
+          <div class="metal-sym" style="--metal-color:var(--metal-cr)"><span class="num">24</span>Cr</div>
+          <div class="metal-name"><span class="th">โครเมียม</span></div>
+          <span class="metal-status ms-safe">ปกติ</span>
+        </div>
+        <div class="metal-item">
+          <div class="metal-sym" style="--metal-color:#94a3b8"><span class="num">29</span>Cu</div>
+          <div class="metal-name"><span class="th">ทองแดง</span></div>
+          <span class="metal-status ms-safe">ปกติ</span>
+        </div>
+        <div class="metal-item">
+          <div class="metal-sym" style="--metal-color:#94a3b8"><span class="num">30</span>Zn</div>
+          <div class="metal-name"><span class="th">สังกะสี</span></div>
+          <span class="metal-status ms-safe">ปกติ</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="side-section">
+      <div class="side-label-th">
+        ชั้นข้อมูลแผนที่
+        <span class="count">8 ชั้น</span>
+      </div>
+      <div class="layer-list">
+        <div class="layer-row on">
+          <div class="layer-check on"></div>
+          <span class="nm">สถานีตรวจวัด</span>
+          <span class="ct">40 จุด</span>
+        </div>
+        <div class="layer-row on">
+          <div class="layer-check on"></div>
+          <span class="nm">พื้นที่เสี่ยง (ฮีตแมป)</span>
+          <span class="ct">สารหนู</span>
+        </div>
+        <div class="layer-row on">
+          <div class="layer-check on"></div>
+          <span class="nm">เส้นทางแม่น้ำกก</span>
+          <span class="ct">285 กม.</span>
+        </div>
+        <div class="layer-row">
+          <div class="layer-check"></div>
+          <span class="nm">ขอบเขตลุ่มน้ำย่อย</span>
+          <span class="ct">12</span>
+        </div>
+        <div class="layer-row">
+          <div class="layer-check"></div>
+          <span class="nm">เหมืองแร่ (แหล่งกำเนิด)</span>
+          <span class="ct">8</span>
+        </div>
+        <div class="layer-row">
+          <div class="layer-check"></div>
+          <span class="nm">หมู่บ้านและชุมชน</span>
+          <span class="ct">142</span>
+        </div>
+        <div class="layer-row">
+          <div class="layer-check"></div>
+          <span class="nm">พื้นที่เกษตรกรรม</span>
+          <span class="ct">—</span>
+        </div>
+        <div class="layer-row">
+          <div class="layer-check"></div>
+          <span class="nm">การใช้ประโยชน์ที่ดิน</span>
+          <span class="ct">2567</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="side-section">
+      <div class="side-label-th">แผนที่พื้นฐาน</div>
+      <div class="basemap-grid">
+        <div class="basemap-tile bm-1 active">ถนน</div>
+        <div class="basemap-tile bm-2">ดาวเทียม</div>
+        <div class="basemap-tile bm-3">มืด</div>
+        <div class="basemap-tile bm-4">ภูมิประเทศ</div>
+      </div>
+    </div>
+
+    <div class="side-section">
+      <div class="side-label-th">แหล่งข้อมูล</div>
+      <div style="padding:0 4px;font-size:11px;color:var(--ink-2);line-height:1.85">
+        <div>● ตรวจวัดภาคสนาม · กรมควบคุมมลพิษ</div>
+        <div>● ดาวเทียม Sentinel-2 · ESA</div>
+        <div>● แบบจำลองอุทกวิทยา SWAT</div>
+        <div>● แบบจำลองความสูง SRTM 30 ม.</div>
+        <div>● ปัญญาประดิษฐ์: Random Forest</div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="center">
+    <div id="map"></div>
+
+    <div class="map-overlay crumb">
+      <span class="home">🏠 หน้าหลัก</span>
+      <span class="sep">›</span>
+      <span>ลุ่มน้ำกก</span>
+      <span class="sep">›</span>
+      <span class="cur">สารหนู (As)</span>
+      <span class="coord" id="coordEl">19.913°N, 99.829°E</span>
+    </div>
+
+    <div class="controls-top">
+      <div class="ctrl-pill">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4"/></svg>
+        <span class="lab">โลหะ:</span>
+        <select>
+          <option>สารหนู (As)</option>
+          <option>ตะกั่ว (Pb)</option>
+          <option>แคดเมียม (Cd)</option>
+          <option>ปรอท (Hg)</option>
+          <option>ดัชนีรวม HMSI</option>
+        </select>
+      </div>
+      <div class="ctrl-pill">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/></svg>
+        <span class="lab">วันที่:</span>
+        <span style="font-weight:600">7 พ.ค. 2569</span>
+      </div>
+      <div class="ctrl-pill">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+        ส่งออก
+      </div>
+    </div>
+
+    <div class="zoom-stack">
+      <button onclick="map.zoomIn()" title="ขยาย">+</button>
+      <button onclick="map.zoomOut()" title="ย่อ">−</button>
+      <button title="ดูเต็ม">⛶</button>
+      <button title="วัดระยะ">📐</button>
+    </div>
+
+    <div class="compass">
+      <svg viewBox="0 0 36 36">
+        <circle cx="18" cy="18" r="16" fill="none" stroke="rgba(0,0,0,0.1)" stroke-width="0.5"/>
+        <polygon points="18,4 14.5,20 18,17 21.5,20" fill="#dc2626"/>
+        <polygon points="18,32 14.5,16 18,19 21.5,16" fill="rgba(0,0,0,0.4)"/>
+        <text x="18" y="3.5" font-size="5" fill="#1a2530" text-anchor="middle" font-family="JetBrains Mono" font-weight="700">N</text>
+      </svg>
+    </div>
+
+    <div class="scalebar">
+      0  ·  5  ·  10  ·  20 กม.
+      <div class="bar"><div></div><div></div><div></div><div></div></div>
+    </div>
+
+    <div class="legend">
+      <div class="legend-title">
+        ระดับการปนเปื้อน · สารหนู
+        <span class="sub">มก./ลิตร</span>
+      </div>
+      <div class="legend-bar"></div>
+      <div class="legend-scale">
+        <span>0</span><span>0.010</span><span>0.025</span><span>0.050</span><span>≥0.10</span>
+      </div>
+      <div class="legend-classes">
+        <div class="lc"><div class="sw" style="background:var(--safe)"></div><span class="nm">ปกติ (≤ มาตรฐาน)</span></div>
+        <div class="lc"><div class="sw" style="background:var(--warn)"></div><span class="nm">เฝ้าระวัง (1-2 เท่า)</span></div>
+        <div class="lc"><div class="sw" style="background:var(--crit)"></div><span class="nm">วิกฤต (2-5 เท่า)</span></div>
+        <div class="lc"><div class="sw" style="background:var(--severe)"></div><span class="nm">รุนแรงมาก (>5 เท่า)</span></div>
+      </div>
+      <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:10px;color:var(--ink-mute)">
+        มาตรฐาน: WHO 0.010 · ประกาศ ปกท. 0.010 มก./ลิตร
+      </div>
+    </div>
+
+  </main>
+
+  <aside class="rightpanel">
+    <div class="rp-tabs">
+      <div class="rp-tab active">ภาพรวม</div>
+      <div class="rp-tab">โลหะหนัก</div>
+      <div class="rp-tab">ตัดสินใจ</div>
+      <div class="rp-tab">เตือนภัย</div>
+    </div>
+
+    <div class="rp-section">
+      <div class="rp-h-th">
+        ดัชนีความรุนแรงโลหะหนัก
+        <span class="more">รายละเอียด ›</span>
+      </div>
+      <div class="hmsi-block">
+        <div class="hmsi-row">
+          <div class="hmsi-val">1.84</div>
+          <div class="hmsi-info">
+            <div class="hmsi-lab">ค่าดัชนีรวม (ถ่วงน้ำหนัก)</div>
+            <div class="hmsi-cls">⚠ ความเสี่ยงปานกลาง-สูง</div>
+            <div class="hmsi-trend">7 วัน <span class="up">▲ +0.12</span> · 30 วัน <span class="up">▲ +0.31</span></div>
+          </div>
+        </div>
+        <div class="hmsi-bar">
+          <div class="indicator" style="left:46%"></div>
+        </div>
+        <div class="hmsi-scale">
+          <span>0 ปกติ</span><span>1.0</span><span>2.0</span><span>3.0</span><span>4+ วิกฤต</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="rp-section">
+      <div class="rp-h-th">
+        ความเข้มข้นเฉลี่ย · 40 สถานี
+        <span class="more">เปรียบเทียบ ›</span>
+      </div>
+      <div class="metal-tiles">
+        <div class="mt" style="color:var(--metal-as)">
+          <div class="mt-head">
+            <div class="mt-sym">As <span class="full">สารหนู</span></div>
+            <div class="mt-flag" style="background:var(--crit)"></div>
+          </div>
+          <div class="mt-val">0.043<span class="u"> มก./ล.</span></div>
+          <div class="mt-spk">
+            <div style="height:30%"></div><div style="height:45%"></div><div style="height:38%"></div>
+            <div style="height:55%"></div><div style="height:62%"></div><div style="height:75%"></div>
+            <div style="height:88%"></div>
+          </div>
+          <div class="mt-cmp"><span>เกณฑ์ 0.010</span><span style="color:var(--crit)">4.3 เท่า</span></div>
+        </div>
+
+        <div class="mt" style="color:var(--metal-pb)">
+          <div class="mt-head">
+            <div class="mt-sym">Pb <span class="full">ตะกั่ว</span></div>
+            <div class="mt-flag" style="background:var(--warn)"></div>
+          </div>
+          <div class="mt-val">0.018<span class="u"> มก./ล.</span></div>
+          <div class="mt-spk">
+            <div style="height:50%"></div><div style="height:48%"></div><div style="height:55%"></div>
+            <div style="height:52%"></div><div style="height:60%"></div><div style="height:58%"></div>
+            <div style="height:65%"></div>
+          </div>
+          <div class="mt-cmp"><span>เกณฑ์ 0.010</span><span style="color:var(--warn)">1.8 เท่า</span></div>
+        </div>
+
+        <div class="mt" style="color:var(--metal-cd)">
+          <div class="mt-head">
+            <div class="mt-sym">Cd <span class="full">แคดเมียม</span></div>
+            <div class="mt-flag" style="background:var(--warn)"></div>
+          </div>
+          <div class="mt-val">0.0048<span class="u"> มก./ล.</span></div>
+          <div class="mt-spk">
+            <div style="height:30%"></div><div style="height:35%"></div><div style="height:42%"></div>
+            <div style="height:50%"></div><div style="height:48%"></div><div style="height:55%"></div>
+            <div style="height:60%"></div>
+          </div>
+          <div class="mt-cmp"><span>เกณฑ์ 0.003</span><span style="color:var(--warn)">1.6 เท่า</span></div>
+        </div>
+
+        <div class="mt" style="color:var(--metal-hg)">
+          <div class="mt-head">
+            <div class="mt-sym">Hg <span class="full">ปรอท</span></div>
+            <div class="mt-flag" style="background:var(--crit)"></div>
+          </div>
+          <div class="mt-val">0.0028<span class="u"> มก./ล.</span></div>
+          <div class="mt-spk">
+            <div style="height:25%"></div><div style="height:38%"></div><div style="height:45%"></div>
+            <div style="height:52%"></div><div style="height:65%"></div><div style="height:78%"></div>
+            <div style="height:90%"></div>
+          </div>
+          <div class="mt-cmp"><span>เกณฑ์ 0.001</span><span style="color:var(--crit)">2.8 เท่า</span></div>
+        </div>
+
+        <div class="mt" style="color:var(--metal-mn)">
+          <div class="mt-head">
+            <div class="mt-sym">Mn <span class="full">แมงกานีส</span></div>
+            <div class="mt-flag" style="background:var(--safe)"></div>
+          </div>
+          <div class="mt-val">0.312<span class="u"> มก./ล.</span></div>
+          <div class="mt-spk">
+            <div style="height:60%"></div><div style="height:58%"></div><div style="height:55%"></div>
+            <div style="height:50%"></div><div style="height:48%"></div><div style="height:45%"></div>
+            <div style="height:42%"></div>
+          </div>
+          <div class="mt-cmp"><span>เกณฑ์ 0.500</span><span style="color:var(--safe)">0.6 เท่า</span></div>
+        </div>
+
+        <div class="mt" style="color:var(--metal-cr)">
+          <div class="mt-head">
+            <div class="mt-sym">Cr <span class="full">โครเมียม</span></div>
+            <div class="mt-flag" style="background:var(--safe)"></div>
+          </div>
+          <div class="mt-val">0.024<span class="u"> มก./ล.</span></div>
+          <div class="mt-spk">
+            <div style="height:45%"></div><div style="height:42%"></div><div style="height:40%"></div>
+            <div style="height:38%"></div><div style="height:42%"></div><div style="height:38%"></div>
+            <div style="height:35%"></div>
+          </div>
+          <div class="mt-cmp"><span>เกณฑ์ 0.050</span><span style="color:var(--safe)">0.5 เท่า</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rp-section">
+      <div class="rp-h-th">คำแนะนำการตัดสินใจ</div>
+      <div class="decision-card crit">
+        <span class="dec-tag crit">เร่งด่วน · ระดับสูง</span>
+        <div class="dec-text">
+          พบจุด <b style="color:var(--crit)">P19, P20, P31</b> ความเข้มข้นสารหนูเกินเกณฑ์ 4-5 เท่า เสนอให้ <b>ออกประกาศห้ามใช้น้ำเพื่ออุปโภคบริโภค</b> ในพื้นที่บ้านสบกก-แม่ยาว และเก็บตัวอย่างซ้ำภายใน 48 ชั่วโมง
+        </div>
+        <div class="dec-actions">
+          <button class="primary">ออกประกาศ</button>
+          <button>มอบหมายทีม</button>
+          <button>เลื่อน</button>
+        </div>
+      </div>
+      <div class="decision-card warn">
+        <span class="dec-tag warn">เฝ้าระวัง · ระดับกลาง</span>
+        <div class="dec-text">
+          ค่าปรอทมีแนวโน้มเพิ่มขึ้น 28% ใน 30 วันบริเวณต้นน้ำ (P02-P07) สอดคล้องกับฤดูฝน เสนอเพิ่มความถี่เก็บตัวอย่างเป็น <b>รายสัปดาห์</b>
+        </div>
+      </div>
+    </div>
+
+    <div class="rp-section">
+      <div class="rp-h-th">
+        แนวโน้ม 30 วัน
+        <span class="more">7 · 30 · 90 วัน</span>
+      </div>
+      <div class="trend-chart">
+        <svg viewBox="0 0 320 120" preserveAspectRatio="none">
+          <g stroke="rgba(0,0,0,0.06)" stroke-width="0.5">
+            <line x1="0" y1="20" x2="320" y2="20"/>
+            <line x1="0" y1="50" x2="320" y2="50"/>
+            <line x1="0" y1="80" x2="320" y2="80"/>
+            <line x1="0" y1="110" x2="320" y2="110"/>
+          </g>
+          <line x1="0" y1="65" x2="320" y2="65" stroke="rgba(220,38,38,0.4)" stroke-dasharray="3,3" stroke-width="0.8"/>
+          <text x="316" y="62" font-size="7" fill="rgba(220,38,38,0.7)" text-anchor="end" font-family="JetBrains Mono" font-weight="600">เกณฑ์ 0.010</text>
+
+          <path d="M0,82 L20,80 L40,78 L60,76 L80,74 L100,72 L120,70 L140,68 L160,68 L180,65 L200,62 L220,60 L240,58 L260,56 L280,54 L300,52 L320,50 L320,120 L0,120 Z"
+            fill="url(#pbGrad)" opacity="0.3"/>
+
+          <path d="M0,75 L20,72 L40,68 L60,60 L80,55 L100,50 L120,52 L140,45 L160,40 L180,35 L200,32 L220,28 L240,30 L260,25 L280,22 L300,20 L320,18 L320,120 L0,120 Z"
+            fill="url(#asGrad)" opacity="0.4"/>
+
+          <path d="M0,75 L20,72 L40,68 L60,60 L80,55 L100,50 L120,52 L140,45 L160,40 L180,35 L200,32 L220,28 L240,30 L260,25 L280,22 L300,20 L320,18"
+            fill="none" stroke="#dc2626" stroke-width="1.8"/>
+
+          <path d="M0,82 L20,80 L40,78 L60,76 L80,74 L100,72 L120,70 L140,68 L160,68 L180,65 L200,62 L220,60 L240,58 L260,56 L280,54 L300,52 L320,50"
+            fill="none" stroke="#d97706" stroke-width="1.8"/>
+
+          <path d="M0,95 L20,92 L40,88 L60,85 L80,80 L100,77 L120,72 L140,68 L160,62 L180,55 L200,48 L220,42 L240,38 L260,35 L280,30 L300,28 L320,25"
+            fill="none" stroke="#ea580c" stroke-width="1.8" stroke-dasharray="4,2"/>
+
+          <defs>
+            <linearGradient id="asGrad" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stop-color="#dc2626" stop-opacity="0.5"/>
+              <stop offset="1" stop-color="#dc2626" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="pbGrad" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stop-color="#d97706" stop-opacity="0.4"/>
+              <stop offset="1" stop-color="#d97706" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+
+          <circle cx="320" cy="18" r="3" fill="#dc2626"/>
+          <circle cx="320" cy="50" r="3" fill="#d97706"/>
+          <circle cx="320" cy="25" r="3" fill="#ea580c"/>
+        </svg>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--ink-mute);font-family:'JetBrains Mono',monospace;margin-top:6px;padding:0 4px">
+        <span>7 เม.ย.</span><span>14 เม.ย.</span><span>21 เม.ย.</span><span>28 เม.ย.</span><span>5 พ.ค.</span>
+      </div>
+      <div style="display:flex;gap:14px;margin-top:9px;font-size:11px;color:var(--ink-2)">
+        <span style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:2.5px;background:#dc2626;border-radius:1px"></span>สารหนู</span>
+        <span style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:2.5px;background:#d97706;border-radius:1px"></span>ตะกั่ว</span>
+        <span style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:2.5px;background:#ea580c;border-radius:1px;border-top:1.5px dashed #ea580c"></span>ปรอท (พยากรณ์)</span>
+      </div>
+    </div>
+
+    <div class="rp-section" style="border-bottom:none">
+      <div class="rp-h-th">
+        การแจ้งเตือนล่าสุด
+        <span class="more">ทั้งหมด ›</span>
+      </div>
+      <div class="alert-list">
+        <div class="alert crit">
+          <div class="alert-icon">!</div>
+          <div class="alert-body">
+            <div class="alert-title">P20 · บ้านสบกก <span class="t">14:18 น.</span></div>
+            <div class="alert-msg">สารหนู 0.052 มก./ล. (5.2 เท่ามาตรฐาน)</div>
+            <div class="alert-meta"><span>📍 19.92°N</span><span>เชียงราย</span></div>
+          </div>
+        </div>
+        <div class="alert severe">
+          <div class="alert-icon">⬢</div>
+          <div class="alert-body">
+            <div class="alert-title">P31 · แม่ยาว <span class="t">13:50 น.</span></div>
+            <div class="alert-msg">ปรอท 0.0089 มก./ล. (8.9 เท่า · รุนแรง)</div>
+            <div class="alert-meta"><span>📍 19.85°N</span><span>เชียงราย</span></div>
+          </div>
+        </div>
+        <div class="alert warn">
+          <div class="alert-icon">▲</div>
+          <div class="alert-body">
+            <div class="alert-title">P18 · บ้านห้วยส้าน <span class="t">12:35 น.</span></div>
+            <div class="alert-msg">ตะกั่ว 0.024 · สารหนู 0.038 มก./ล.</div>
+            <div class="alert-meta"><span>📍 19.88°N</span><span>เฝ้าระวัง</span></div>
+          </div>
+        </div>
+        <div class="alert safe">
+          <div class="alert-icon">✓</div>
+          <div class="alert-body">
+            <div class="alert-title">P05 · ปากแม่ฝาง <span class="t">10:20 น.</span></div>
+            <div class="alert-msg">ค่ากลับสู่เกณฑ์ปกติ (สารหนู 0.008)</div>
+            <div class="alert-meta"><span>📍 20.05°N</span><span>คลี่คลาย</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+</div>
+
+<div class="footer">
+  <div class="item"><div class="dot"></div>เซิร์ฟเวอร์: ออนไลน์</div>
+  <div class="item">ฐานข้อมูล: PostgreSQL+PostGIS · 14.2 ล้านรายการ</div>
+  <div class="item">โมเดล AI: Random Forest รุ่น 2.4 · ความแม่นยำ 86%</div>
+  <div class="item">ซิงค์ล่าสุด: 2 นาทีที่แล้ว</div>
+  <div class="grow"></div>
+  <div class="item">EPSG:4326 · WGS84</div>
+  <div class="item">© ม.นเรศวร × กรมควบคุมมลพิษ × GISTDA · 2569</div>
+</div>
+
+<script>
+var map = L.map('map', {
+  zoomControl: false,
+  attributionControl: true
+}).setView([19.91, 99.83], 11);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '© OpenStreetMap | กรมควบคุมมลพิษ × GISTDA',
+  subdomains: ['a','b','c']
+}).addTo(map);
+
+var kokPath = [
+  [20.05, 99.40], [20.04, 99.45], [20.02, 99.52], [20.00, 99.58],
+  [19.98, 99.62], [19.97, 99.66], [19.96, 99.70], [19.95, 99.73],
+  [19.94, 99.76], [19.93, 99.78], [19.92, 99.80], [19.91, 99.82],
+  [19.90, 99.84], [19.91, 99.86], [19.92, 99.88], [19.90, 99.90],
+  [19.89, 99.92], [19.87, 99.95], [19.86, 99.97], [19.85, 99.99],
+  [19.84, 100.01], [19.83, 100.03], [19.82, 100.05], [19.81, 100.07],
+  [19.80, 100.09], [19.79, 100.11], [19.78, 100.13], [19.77, 100.15],
+  [19.76, 100.17], [19.75, 100.20]
+];
+
+L.polyline(kokPath, { color: '#0d7e6e', weight: 12, opacity: 0.18 }).addTo(map);
+L.polyline(kokPath, { color: '#2d6a8e', weight: 6, opacity: 0.4 }).addTo(map);
+L.polyline(kokPath, { color: '#0d7e6e', weight: 3, opacity: 0.95 }).addTo(map);
+
+var stations = [
+  {id:'P01', name:'ต้นน้ำกก', lat:20.05, lng:99.38, status:'safe', as:0.005, pb:0.008, hg:0.0008, cd:0.001},
+  {id:'P02', name:'บ้านท่าตอน', lat:20.04, lng:99.45, status:'safe', as:0.007, pb:0.009, hg:0.0009, cd:0.002},
+  {id:'P03', name:'แม่อาย', lat:20.02, lng:99.52, status:'warn', as:0.012, pb:0.011, hg:0.0012, cd:0.002},
+  {id:'P04', name:'แม่นาวาง', lat:20.00, lng:99.58, status:'warn', as:0.015, pb:0.013, hg:0.0014, cd:0.003},
+  {id:'P05', name:'ปากแม่ฝาง', lat:19.98, lng:99.62, status:'safe', as:0.008, pb:0.009, hg:0.0010, cd:0.002},
+  {id:'P06', name:'ห้วยน้ำริน', lat:19.97, lng:99.66, status:'warn', as:0.018, pb:0.014, hg:0.0016, cd:0.003},
+  {id:'P07', name:'แม่สรวย', lat:19.96, lng:99.70, status:'crit', as:0.032, pb:0.019, hg:0.0024, cd:0.004},
+  {id:'P08', name:'ห้วยชมภู', lat:19.95, lng:99.73, status:'warn', as:0.020, pb:0.016, hg:0.0018, cd:0.003},
+  {id:'P09', name:'บ้านห้วยขม', lat:19.94, lng:99.76, status:'warn', as:0.022, pb:0.017, hg:0.0019, cd:0.003},
+  {id:'P10', name:'แม่ปูนหลวง', lat:19.93, lng:99.78, status:'crit', as:0.038, pb:0.021, hg:0.0028, cd:0.004},
+  {id:'P11', name:'บ้านโป่งน้ำร้อน', lat:19.92, lng:99.80, status:'crit', as:0.042, pb:0.022, hg:0.0032, cd:0.005},
+  {id:'P12', name:'แม่กรณ์', lat:19.91, lng:99.82, status:'crit', as:0.045, pb:0.023, hg:0.0035, cd:0.005},
+  {id:'P13', name:'บ้านสันโค้ง', lat:19.90, lng:99.84, status:'severe', as:0.058, pb:0.026, hg:0.0042, cd:0.006},
+  {id:'P14', name:'บ้านป่าอ้อ', lat:19.91, lng:99.86, status:'crit', as:0.048, pb:0.024, hg:0.0038, cd:0.005},
+  {id:'P15', name:'บ้านดู่', lat:19.92, lng:99.88, status:'crit', as:0.044, pb:0.022, hg:0.0034, cd:0.005},
+  {id:'P16', name:'หาดบ้าย', lat:19.90, lng:99.90, status:'severe', as:0.062, pb:0.028, hg:0.0048, cd:0.007},
+  {id:'P17', name:'บ้านห้วยส้าน', lat:19.89, lng:99.92, status:'crit', as:0.038, pb:0.024, hg:0.0036, cd:0.005},
+  {id:'P18', name:'บ้านห้วยส้าน 2', lat:19.88, lng:99.93, status:'crit', as:0.038, pb:0.024, hg:0.0036, cd:0.005},
+  {id:'P19', name:'บ้านสบกก', lat:19.87, lng:99.95, status:'severe', as:0.054, pb:0.025, hg:0.0044, cd:0.006},
+  {id:'P20', name:'บ้านสบกก ใต้', lat:19.86, lng:99.97, status:'severe', as:0.052, pb:0.024, hg:0.0046, cd:0.006, alert:true},
+  {id:'P21', name:'แม่จัน', lat:19.85, lng:99.99, status:'crit', as:0.041, pb:0.022, hg:0.0034, cd:0.005},
+  {id:'P22', name:'บ้านป่าซาง', lat:19.84, lng:100.01, status:'crit', as:0.039, pb:0.021, hg:0.0032, cd:0.005},
+  {id:'P23', name:'บ้านแม่ข้าวต้ม', lat:19.83, lng:100.03, status:'warn', as:0.024, pb:0.018, hg:0.0022, cd:0.004},
+  {id:'P24', name:'บ้านดงมะดะ', lat:19.82, lng:100.05, status:'warn', as:0.021, pb:0.017, hg:0.0020, cd:0.003},
+  {id:'P25', name:'บ้านสันสะลีก', lat:19.81, lng:100.07, status:'warn', as:0.019, pb:0.015, hg:0.0018, cd:0.003},
+  {id:'P26', name:'บ้านป่าก๋อย', lat:19.80, lng:100.09, status:'warn', as:0.017, pb:0.014, hg:0.0016, cd:0.003},
+  {id:'P27', name:'แม่ยาว', lat:19.79, lng:100.11, status:'warn', as:0.018, pb:0.014, hg:0.0017, cd:0.003},
+  {id:'P28', name:'บ้านรวมโชค', lat:19.78, lng:100.13, status:'safe', as:0.011, pb:0.010, hg:0.0011, cd:0.002},
+  {id:'P29', name:'บ้านสันป่าเหียง', lat:19.77, lng:100.15, status:'safe', as:0.009, pb:0.009, hg:0.0010, cd:0.002},
+  {id:'P30', name:'แม่ลาว', lat:19.76, lng:100.17, status:'safe', as:0.008, pb:0.008, hg:0.0009, cd:0.002},
+  {id:'P31', name:'แม่ยาว 2', lat:19.85, lng:99.83, status:'crit', as:0.048, pb:0.025, hg:0.0089, cd:0.006, alert:true},
+  {id:'P32', name:'บ้านห้วยขม 2', lat:19.83, lng:99.85, status:'warn', as:0.022, pb:0.016, hg:0.0024, cd:0.004},
+  {id:'P33', name:'บ้านสันต้นเปา', lat:19.82, lng:99.87, status:'safe', as:0.010, pb:0.011, hg:0.0012, cd:0.002},
+  {id:'P34', name:'บ้านป่าเมี้ยง', lat:19.81, lng:99.89, status:'safe', as:0.009, pb:0.010, hg:0.0011, cd:0.002},
+  {id:'P35', name:'แม่ลาว 2', lat:19.80, lng:99.91, status:'safe', as:0.008, pb:0.009, hg:0.0010, cd:0.002},
+  {id:'P36', name:'บ้านโป่งสลี', lat:19.79, lng:99.93, status:'safe', as:0.007, pb:0.008, hg:0.0009, cd:0.002},
+  {id:'P37', name:'บ้านสันทราย', lat:19.78, lng:99.95, status:'safe', as:0.006, pb:0.008, hg:0.0008, cd:0.001},
+  {id:'P38', name:'แม่ปูนน้อย', lat:19.77, lng:99.97, status:'safe', as:0.006, pb:0.007, hg:0.0008, cd:0.001},
+  {id:'P39', name:'ปากกก', lat:19.76, lng:100.00, status:'safe', as:0.005, pb:0.007, hg:0.0007, cd:0.001},
+  {id:'P40', name:'จุดออกแม่น้ำโขง', lat:19.75, lng:100.05, status:'safe', as:0.005, pb:0.006, hg:0.0007, cd:0.001},
+];
+
+var statusColors = {
+  safe:  {bg:'#2d8f5f', cls:'sm-safe'},
+  warn:  {bg:'#d97706', cls:'sm-warn'},
+  crit:  {bg:'#dc2626', cls:'sm-crit'},
+  severe:{bg:'#9333ea', cls:'sm-severe'}
+};
+
+var stationLayer = L.layerGroup().addTo(map);
+var heatPoints = [];
+
+stations.forEach(function(s){
+  var color = statusColors[s.status];
+  var pulseClass = s.alert ? ' pulse' : '';
+  var icon = L.divIcon({
+    className: '',
+    html: '<div class="station-marker '+color.cls+pulseClass+'" style="color:'+color.bg+'">'+s.id.replace('P','')+'</div>',
+    iconSize: [26,26],
+    iconAnchor: [13,13]
+  });
+  var m = L.marker([s.lat, s.lng], {icon: icon});
+
+  var stStyle = function(level){
+    if(level==='severe') return '<span class="st" style="background:rgba(147,51,234,0.12);color:#9333ea">รุนแรง</span>';
+    if(level==='crit') return '<span class="st" style="background:rgba(220,38,38,0.12);color:#dc2626">วิกฤต</span>';
+    if(level==='warn') return '<span class="st" style="background:rgba(217,119,6,0.12);color:#d97706">เฝ้าระวัง</span>';
+    return '<span class="st" style="background:rgba(45,143,95,0.12);color:#2d8f5f">ปกติ</span>';
+  };
+  var asLevel = s.as>0.05?'severe':s.as>0.025?'crit':s.as>0.010?'warn':'safe';
+  var pbLevel = s.pb>0.025?'crit':s.pb>0.010?'warn':'safe';
+  var hgLevel = s.hg>0.005?'severe':s.hg>0.002?'crit':s.hg>0.001?'warn':'safe';
+  var cdLevel = s.cd>0.005?'crit':s.cd>0.003?'warn':'safe';
+
+  var popupHtml =
+    '<div class="popup-card">'+
+      '<div class="popup-head">'+
+        '<div class="popup-id">สถานี · '+s.id+'</div>'+
+        '<div class="popup-title">'+s.name+'</div>'+
+        '<div class="popup-meta">'+s.lat.toFixed(4)+'°N, '+s.lng.toFixed(4)+'°E · เก็บตัวอย่าง 7 พ.ค. 2569 09:00 น.</div>'+
+      '</div>'+
+      '<div class="popup-body">'+
+        '<div class="popup-row"><div class="lab"><div class="dt" style="background:#dc2626"></div>สารหนู</div><div class="val">'+s.as.toFixed(3)+'<span class="u"> มก./ล.</span></div>'+stStyle(asLevel)+'</div>'+
+        '<div class="popup-row"><div class="lab"><div class="dt" style="background:#d97706"></div>ตะกั่ว</div><div class="val">'+s.pb.toFixed(3)+'<span class="u"> มก./ล.</span></div>'+stStyle(pbLevel)+'</div>'+
+        '<div class="popup-row"><div class="lab"><div class="dt" style="background:#ea580c"></div>ปรอท</div><div class="val">'+s.hg.toFixed(4)+'<span class="u"> มก./ล.</span></div>'+stStyle(hgLevel)+'</div>'+
+        '<div class="popup-row"><div class="lab"><div class="dt" style="background:#9333ea"></div>แคดเมียม</div><div class="val">'+s.cd.toFixed(4)+'<span class="u"> มก./ล.</span></div>'+stStyle(cdLevel)+'</div>'+
+      '</div>'+
+      '<div class="popup-foot">'+
+        '<button class="primary">ดูรายละเอียด</button>'+
+        '<button>ประวัติ</button>'+
+        '<button>แจ้งเตือน</button>'+
+      '</div>'+
+    '</div>';
+
+  m.bindPopup(popupHtml, {maxWidth: 320, minWidth: 300});
+  stationLayer.addLayer(m);
+
+  var intensity = Math.min(1, s.as / 0.060);
+  heatPoints.push([s.lat, s.lng, intensity]);
+});
+
+var heat = L.heatLayer(heatPoints, {
+  radius: 38,
+  blur: 30,
+  maxZoom: 14,
+  max: 1.0,
+  gradient: {
+    0.0: 'rgba(45,143,95,0)',
+    0.25: 'rgba(45,143,95,0.55)',
+    0.45: 'rgba(217,119,6,0.7)',
+    0.65: 'rgba(220,38,38,0.8)',
+    0.85: 'rgba(147,51,234,0.85)',
+    1.0: 'rgba(147,51,234,0.9)'
+  }
+}).addTo(map);
+
+setTimeout(function(){
+  var target = stationLayer.getLayers().find(function(l){
+    var ll = l.getLatLng();
+    return Math.abs(ll.lat - 19.86) < 0.005 && Math.abs(ll.lng - 99.97) < 0.005;
+  });
+  if(target) target.openPopup();
+}, 1000);
+
+var coordEl = document.getElementById('coordEl');
+map.on('mousemove', function(e){
+  coordEl.textContent = e.latlng.lat.toFixed(3)+'°N, '+e.latlng.lng.toFixed(3)+'°E';
+});
+
+document.querySelectorAll('.metal-item').forEach(function(el){
+  el.addEventListener('click', function(){
+    document.querySelectorAll('.metal-item').forEach(x=>x.classList.remove('active'));
+    el.classList.add('active');
+  });
+});
+
+document.querySelectorAll('.layer-row').forEach(function(el){
+  el.addEventListener('click', function(){
+    var check = el.querySelector('.layer-check');
+    check.classList.toggle('on');
+    el.classList.toggle('on');
+  });
+});
+
+document.querySelectorAll('.basemap-tile').forEach(function(el){
+  el.addEventListener('click', function(){
+    document.querySelectorAll('.basemap-tile').forEach(x=>x.classList.remove('active'));
+    el.classList.add('active');
+  });
+});
+
+document.querySelectorAll('.rp-tab').forEach(function(el){
+  el.addEventListener('click', function(){
+    document.querySelectorAll('.rp-tab').forEach(x=>x.classList.remove('active'));
+    el.classList.add('active');
+  });
+});
+
+setTimeout(function(){ map.invalidateSize(); }, 100);
+</script>
+
+</body>
+</html>
